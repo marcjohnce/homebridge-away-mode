@@ -3,6 +3,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 1.8.1 (unreleased, fork)
+
+* Sensor changes are reported at least half a second apart. When several sensors changed at once, for example in a test or when away mode was turned off, some clients (older versions of the Homebridge UI, for example) only noticed the first one.
+
 ## 1.8.0 (unreleased, fork)
 
 * Add a test switch that turns all sensors on for one minute, to try out automations. Set `testSwitch` to `false` to leave it out.

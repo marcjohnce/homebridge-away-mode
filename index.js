@@ -85,6 +85,9 @@ class AwayMode {
         // Multiplier to get to timer values (in milliseconds)
         this.multiplier = 1000;
 
+        // Sensor changes waiting to be reported, see reportMotion
+        this.reportQueue = [];
+
         this.isSwitchOn = false;
         this.run = 0; // changes every time the switch is turned on or off
 
@@ -143,11 +146,11 @@ class AwayMode {
 
             this.sensorLogDebug(sensor, "Configuring motion sensor");
 
-            let serviceState = { "motionDetected": false };
+            let serviceState = { "motionDetected": false, "reported": false };
 
             serviceMotion.getCharacteristic(Characteristic.MotionDetected)
             .on('get', function(callback) {
-                callback(null, serviceState.motionDetected);
+                callback(null, serviceState.reported);
             }.bind(this));
 
             this.serviceMotions.push(serviceMotion);
@@ -655,10 +658,35 @@ class AwayMode {
     }
 
     //
+    // Report a sensor change, at most one every half second. Homebridge sends
+    // every motion change as a message of its own, and some clients (older
+    // versions of the Homebridge UI, for example) only read the first one when
+    // several arrive together.
+    //
+    reportMotion(id, on) {
+        this.reportQueue.push({ id: id, on: on });
+        if (!this.reportTimeout) {
+            this.reportNextMotion();
+        }
+    }
+
+    reportNextMotion() {
+        let next = this.reportQueue.shift();
+        if (!next) {
+            delete this.reportTimeout;
+            return;
+        }
+
+        this.serviceStates[next.id].reported = next.on;
+        this.serviceMotions[next.id].updateCharacteristic(Characteristic.MotionDetected, next.on);
+        this.reportTimeout = setTimeout(this.reportNextMotion.bind(this), 500);
+    }
+
+    //
     // Activate or deactivate a sensor.
     //
     async setSensorOn(id, on) {
-        this.serviceMotions[id].updateCharacteristic(Characteristic.MotionDetected, on);
+        this.reportMotion(id, on);
         this.serviceStates[id].motionDetected = on;
         await this.save(this.sensors[id].name, on ? 'true' : 'false');
     }
@@ -759,7 +787,7 @@ class AwayMode {
     //
     setTestMotion(on) {
         for (let x = 0; x < this.sensors.length; x++) {
-            this.serviceMotions[x].updateCharacteristic(Characteristic.MotionDetected, on);
+            this.reportMotion(x, on);
             this.serviceStates[x].motionDetected = on;
         }
     }

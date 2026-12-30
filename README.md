@@ -174,7 +174,7 @@ Time examples:
 
 # Test Mode
 
-Turn on the test switch ("Away Mode Test") to try out the automations that react to the sensors. All sensors detect motion at the same time, stop after one minute, and the test switch turns itself off. Turn it off earlier to end the test early.
+Turn on the test switch ("Away Mode Test") to try out the automations that react to the sensors. All sensors detect motion, half a second apart, stop after one minute, and the test switch turns itself off. Turn it off earlier to end the test early.
 
 The test ignores the active times, `maxActivations` and `maxOnSensors`, and works whether or not away mode is on. A sensor that is already on turns off for 5 seconds first, so that its automation runs. If away mode is on, it continues after the test with a new off time for each sensor.
 

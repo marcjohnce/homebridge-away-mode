@@ -277,6 +277,10 @@ test('away mode still works when its state cannot be saved', async () => {
 
 const motion = away => away.serviceStates.map(s => s.motionDetected);
 const shown = away => away.serviceMotions.map(s => s.values.MotionDetected);
+// Sensor changes are reported half a second apart
+// (the mock clock is only exact for nested timers when it moves in small steps)
+const advance = ms => { for (let t = 0; t < ms; t += 100) mock.timers.tick(100); };
+const settle = () => advance(2000);
 const rooms = () => ['A', 'B', 'C'].map(name => ({ name }));
 
 async function press(service, on) {
@@ -293,11 +297,12 @@ test('the test switch turns all sensors on for a minute, outside active times an
     mock.timers.tick(2);
     await flush();
     await press(away.serviceTest, true);
-    mock.timers.tick(1);
+    settle();
     assert.deepEqual(shown(away), [true, true, true]);
-    mock.timers.tick(59000);
+    mock.timers.tick(58000);
     assert.deepEqual(shown(away), [true, true, true]);
     mock.timers.tick(1000);
+    settle();
     assert.deepEqual(shown(away), [false, false, false]);
     assert.equal(away.serviceTest.values.On, false);
     assert.equal(stored.A, undefined);
@@ -310,10 +315,13 @@ test('a test turns sensors that are on off first and away mode continues afterwa
     await run(away, 2 * MINUTE);
     assert.deepEqual(motion(away), [true, true, true]);
     await press(away.serviceTest, true);
+    settle();
     assert.deepEqual(shown(away), [false, false, false]);
     mock.timers.tick(5000);
+    settle();
     assert.deepEqual(shown(away), [true, true, true]);
     mock.timers.tick(60000);
+    settle();
     assert.deepEqual(shown(away), [false, false, false]);
     await run(away, 2 * MINUTE);
     assert.deepEqual(motion(away), [true, true, true]);
@@ -324,8 +332,9 @@ test('a test can be ended early', async () => {
     mock.timers.tick(2);
     await flush();
     await press(away.serviceTest, true);
-    mock.timers.tick(1000);
+    advance(1000);
     await press(away.serviceTest, false);
+    settle();
     assert.deepEqual(shown(away), [false, false, false]);
     await run(away, 10 * MINUTE);
     assert.deepEqual(motion(away), [false, false, false]);
@@ -355,4 +364,18 @@ test('away mode can be switched during a test', async () => {
 test('the test switch can be left out', () => {
     const away = create({ ...fast, sensors: rooms(), testSwitch: false }, '2026-01-10T12:00:00');
     assert.equal(away.getServices().length, 4);
+});
+
+test('sensor changes are reported at least half a second apart, in order', async () => {
+    const away = await start({ ...fast, minOnTime: 3600, maxOnTime: 3600, sensors: rooms() }, '2026-01-10T12:00:00');
+    await run(away, 2 * MINUTE);
+    settle();
+    const reports = [];
+    away.serviceMotions.forEach((service, i) => {
+        service.updateCharacteristic = (c, v) => reports.push([i, v, Date.now()]);
+    });
+    await press(away.serviceSwitch, false);
+    settle();
+    assert.deepEqual(reports.map(([i, v]) => [i, v]), [[0, false], [1, false], [2, false]]);
+    assert.ok(reports[1][2] - reports[0][2] >= 500 && reports[2][2] - reports[1][2] >= 500);
 });
