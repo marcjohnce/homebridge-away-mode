@@ -26,15 +26,10 @@ _**Caveat** - Because the plugin does not track how long a sensor had been on (o
 
 # Installation
 
-npm -g install homebridge-away-mode
+This fork is not on npm, where `homebridge-away-mode` is the original version. To install the fork, run this in the Homebridge folder (usually `/var/lib/homebridge`) and restart Homebridge:
 
-# Configuration
-
-It is highly recommended to use the [homebridge-config-ui-x](https://www.npmjs.com/package/homebridge-config-ui-x) plugin for ease of configuration. The `homebridge-away-mode` plugin's behavior is driven almost entirely by the values you specify in the configuration. Depending on how many sensors you configure and how complex you make each sensor's behavior, the configuration can become quite extensive.
-
-### Simple configuration example
-config.json:
-
+```
+npm install https://github.com/marcjohnce/homebridge-away-mode/archive/refs/heads/master.tar.gz
 ```json
 "accessories": [
     {

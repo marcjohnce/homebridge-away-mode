@@ -3,20 +3,20 @@
 
 All notable changes to this project will be documented in this file.
 
-## 1.8.1 (unreleased, fork)
+## 1.8.1 (fork, 2026-12-30)
 
 * Sensor changes are reported at least half a second apart. When several sensors changed at once, for example in a test or when away mode was turned off, some clients (older versions of the Homebridge UI, for example) only noticed the first one.
 * Add `tools/find-busy-sensors.js`, which lists the sensors that report changes most often and prints an entry that excludes all other sensors from homebridge-alexa. See "Alexa" in the README.
 
-## 1.8.0 (unreleased, fork)
+## 1.8.0 (fork, 2026-12-30)
 
 * Add a test switch that turns all sensors on for one minute, to try out automations. Set `testSwitch` to `false` to leave it out.
 
-## 1.7.1 (unreleased, fork)
+## 1.7.1 (fork, 2026-12-30)
 
 * A period without a start and an end is ignored, so the sensor uses the global `activeTimes`. In 1.7.0 such a period made the sensor active all day.
 
-## 1.7.0 (unreleased, fork)
+## 1.7.0 (fork, 2026-12-30)
 
 No configuration changes are needed.
 
