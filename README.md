@@ -156,6 +156,7 @@ This setup makes sense when you want to make sure the automation always runs whe
 | endTime | Time at which triggers should stop firing<br>("hh:mm"\|"sunrise"\|"sunset")<br><br>**DEPRECATED** - See 'activeTimes' parameter. If the 'activeTimes' parameter is specified, this will be ignored. | "23:59" |
 | activeTimes | Array of start/end times for periods when triggers should fire.<br>Set start/end times as: ("hh:mm"\|"sunrise"\|"sunset")<br><br>You may also include the optional "absolute" parameter as: (true\|false). When set to true, sensors will turn off immediately when the end time is reached (if one is on).<br><br>You may also include the optional "maxActivations" parameter as: (integer). When set, it indicates the maximum number of times the sensor will be activated during period.<br><br>Example 1: [{"start": "sunset", "end": "22:00"}]<br><br>Example 2: [{"start": "sunset", "end": "22:00", "absolute": true, "maxActivations": 1}]| [{"start": "00:00", "end": "23:59"}] |
 | maxOnSensors | Limits the maximum number of sensors that may be on at once.<br><br>0 specifies "no limit". | 0 |
+| testSwitch | Adds a second switch, named after the main switch with "Test" at the end. See [Test Mode](#test-mode). | true |
 | location | Lat/long location to compute sunrise/sunset from. Use in conjunction with "startTime"\|"endTime" when they are set to "sunrise"\|"sunset".<br>({"lat": x, "long": y}) <br><br>Find your location: [GPS Coordinates](https://www.gps-coordinates.net/) | {"lat": 0, "long": 0} |
 | offset | Offset information for sunrise/sunset. Offset is in minutes. May be negative (before) or positive (after). Use in conjunction with "startTime"\|"endTime" when they are set to "sunrise"\|"sunset".<br>({"sunrise": mins, "sunset": mins}) | {"sunrise": 0, "sunset": 0} |
 
@@ -170,6 +171,14 @@ Time examples:
 | "sunset" | "22:00" | {"sunset":-15} | Span the hours from 15 minutes before sunset to 10pm. Sunset is computed based on the location you provide. |
 | "23:00" | "sunrise" | {"sunrise":30} | Span the hours from 11pm to 30 minutes after sunrise. Sunrise is computed based on the location you provide. |
 | "sunrise" | "sunset" | {"sunrise":-15, "sunset":15} | Span the hours from 15 minutes before sunrise to 15 minutes after sunset. Sunrise and sunset are computed based on the location you provide. |
+
+# Test Mode
+
+Turn on the test switch ("Away Mode Test") to try out the automations that react to the sensors. All sensors detect motion at the same time, stop after one minute, and the test switch turns itself off. Turn it off earlier to end the test early.
+
+The test ignores the active times, `maxActivations` and `maxOnSensors`, and works whether or not away mode is on. A sensor that is already on turns off for 5 seconds first, so that its automation runs. If away mode is on, it continues after the test with a new off time for each sensor.
+
+Set `testSwitch` to `false` if you do not want the switch.
 
 # Logging
 

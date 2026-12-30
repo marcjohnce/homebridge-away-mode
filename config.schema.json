@@ -153,6 +153,11 @@
                 "type": "integer",
                 "minimum": 0
             },
+            "testSwitch": {
+                "title": "Add a test switch that turns all sensors on for one minute",
+                "type": "boolean",
+                "default": true
+            },
             "location": {
                 "title": "Location to compute sunrise/sunset from",
                 "type": "object",
@@ -465,6 +470,10 @@
                         {
                             "key": "maxOnSensors",
                             "placeholder": "count",
+                            "flex-basis": "50%"
+                        },
+                        {
+                            "key": "testSwitch",
                             "flex-basis": "50%"
                         }
                     ]

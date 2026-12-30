@@ -26,6 +26,7 @@
 // startTime - Time at which triggers should start to fire (hh:mm|sunrise|sunset). (00:00)
 // endTime - Time at which triggers should stop firing (hh:mm|sunrise|sunset). (23:59)
 // activeTimes - Array of start/end times (see startTime/endTime)
+// testSwitch - Add a switch that turns all sensors on for a minute. (true)
 // location - lat/long location to compute sunrise/sunset from ({lat: x, long: y}). ({lat: 0, long: 0})
 // offset - Offset information for sunrise/sunset ({sunrise: mins, sunset: mins}). ({sunrise: 0, sunset: 0})
 //
@@ -97,6 +98,22 @@ class AwayMode {
             callback(null, this.isSwitchOn);
         }.bind(this))
         .on('set', this.setOn.bind(this));
+
+        // Create switch that turns every sensor on for a short time, to try out
+        // the automations that react to the sensors
+        this.isTestOn = false;
+        if (config["testSwitch"] !== false) {
+            let testName = this.name + " Test";
+            this.serviceTest = new Service.Switch(testName, "test");
+            this.serviceTest.addOptionalCharacteristic(Characteristic.ConfiguredName);
+            this.serviceTest.setCharacteristic(Characteristic.ConfiguredName, testName);
+            this.serviceTest
+            .getCharacteristic(Characteristic.On)
+            .on('get', function(callback) {
+                callback(null, this.isTestOn);
+            }.bind(this))
+            .on('set', this.setTestOn.bind(this));
+        }
 
         // Check for sensors. If they don't exist, we
         // will create them here. For backwards compatibility.
@@ -659,8 +676,8 @@ class AwayMode {
             this.isSwitchOn = true;
             this.run++;
 
-            // Turn on the sensors
-            for (let x = 0; x < this.sensors.length; x++) {
+            // Turn on the sensors. During a test, they start when it ends.
+            for (let x = 0; x < this.sensors.length && !this.isTestOn; x++) {
                 this.startSensor(x);
             }
         }
@@ -674,7 +691,7 @@ class AwayMode {
             this.run++;
 
             // Turn off the sensors
-            for (let x = 0; x < this.sensors.length; x++) {
+            for (let x = 0; x < this.sensors.length && !this.isTestOn; x++) {
                 this.stopSensor(x);
             }
         }
@@ -687,9 +704,74 @@ class AwayMode {
     }
 
     //
+    // Start or stop a test. All sensors turn on together for a minute, whatever
+    // the active times and limits are, and whether or not away mode is on.
+    //
+    setTestOn(on, callback) {
+        callback && callback();
+
+        if (on && !this.isTestOn) {
+            this.log("Test started");
+            this.isTestOn = true;
+            this.run++;
+
+            // A sensor that is already on must turn off first, otherwise
+            // nothing changes and its automation does not run
+            let delay = this.countOfOnSensors() > 0 ? 5 : 0;
+            for (let x = 0; x < this.sensors.length; x++) {
+                this.stopSensor(x);
+            }
+
+            this.testTimeout = setTimeout(function() {
+                this.log("Test: motion on for 60s on all sensors");
+                this.setTestMotion(true);
+                this.testTimeout = setTimeout(this.endTest.bind(this), 60*this.multiplier);
+            }.bind(this), delay*this.multiplier);
+        }
+
+        else if (!on && this.isTestOn) {
+            this.endTest();
+        }
+    }
+
+    //
+    // End the test and return to what away mode was doing.
+    //
+    endTest() {
+        clearTimeout(this.testTimeout);
+        delete this.testTimeout;
+
+        this.setTestMotion(false);
+        this.isTestOn = false;
+        this.serviceTest.updateCharacteristic(Characteristic.On, false);
+        this.log("Test ended");
+
+        if (this.isSwitchOn) {
+            for (let x = 0; x < this.sensors.length; x++) {
+                this.startSensor(x);
+            }
+        }
+    }
+
+    //
+    // Set all sensors for a test. This is not saved, so that a restart during a
+    // test does not turn the sensors on again.
+    //
+    setTestMotion(on) {
+        for (let x = 0; x < this.sensors.length; x++) {
+            this.serviceMotions[x].updateCharacteristic(Characteristic.MotionDetected, on);
+            this.serviceStates[x].motionDetected = on;
+        }
+    }
+
+    //
     // Share services that have been created.
     //
     getServices() {
-        return [this.serviceSwitch, ...this.serviceMotions];
+        let services = [this.serviceSwitch, ...this.serviceMotions];
+        if (this.serviceTest) {
+            services.push(this.serviceTest);
+        }
+        return services;
     }
 }

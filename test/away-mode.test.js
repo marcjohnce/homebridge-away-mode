@@ -274,3 +274,85 @@ test('away mode still works when its state cannot be saved', async () => {
     assert.ok(a.length > 0);
     assert.ok(messages.some(m => m.includes('disk full')));
 });
+
+const motion = away => away.serviceStates.map(s => s.motionDetected);
+const shown = away => away.serviceMotions.map(s => s.values.MotionDetected);
+const rooms = () => ['A', 'B', 'C'].map(name => ({ name }));
+
+async function press(service, on) {
+    let answered = false;
+    service.handlers['On:set'](on, () => { answered = true; });
+    await flush();
+    assert.ok(answered);
+}
+
+test('the test switch turns all sensors on for a minute, outside active times and above the limit', async () => {
+    const away = create({
+        ...fast, sensors: rooms(), maxOnSensors: 1, activeTimes: [{ start: '18:00', end: '20:00' }]
+    }, '2026-01-10T12:00:00');
+    mock.timers.tick(2);
+    await flush();
+    await press(away.serviceTest, true);
+    mock.timers.tick(1);
+    assert.deepEqual(shown(away), [true, true, true]);
+    mock.timers.tick(59000);
+    assert.deepEqual(shown(away), [true, true, true]);
+    mock.timers.tick(1000);
+    assert.deepEqual(shown(away), [false, false, false]);
+    assert.equal(away.serviceTest.values.On, false);
+    assert.equal(stored.A, undefined);
+    const activations = await run(away, HOUR);
+    assert.deepEqual(activations.map(a => a.length), [0, 0, 0]);
+});
+
+test('a test turns sensors that are on off first and away mode continues afterwards', async () => {
+    const away = await start({ ...fast, maxOnTime: 3600, minOnTime: 3600, sensors: rooms() }, '2026-01-10T12:00:00');
+    await run(away, 2 * MINUTE);
+    assert.deepEqual(motion(away), [true, true, true]);
+    await press(away.serviceTest, true);
+    assert.deepEqual(shown(away), [false, false, false]);
+    mock.timers.tick(5000);
+    assert.deepEqual(shown(away), [true, true, true]);
+    mock.timers.tick(60000);
+    assert.deepEqual(shown(away), [false, false, false]);
+    await run(away, 2 * MINUTE);
+    assert.deepEqual(motion(away), [true, true, true]);
+});
+
+test('a test can be ended early', async () => {
+    const away = create({ ...fast, sensors: rooms() }, '2026-01-10T12:00:00');
+    mock.timers.tick(2);
+    await flush();
+    await press(away.serviceTest, true);
+    mock.timers.tick(1000);
+    await press(away.serviceTest, false);
+    assert.deepEqual(shown(away), [false, false, false]);
+    await run(away, 10 * MINUTE);
+    assert.deepEqual(motion(away), [false, false, false]);
+});
+
+test('away mode can be switched during a test', async () => {
+    const away = create({ ...fast, sensors: rooms() }, '2026-01-10T12:00:00');
+    mock.timers.tick(2);
+    await flush();
+    await press(away.serviceTest, true);
+    mock.timers.tick(1000);
+    await press(away.serviceSwitch, true);
+    await press(away.serviceSwitch, false);
+    assert.deepEqual(motion(away), [true, true, true]);
+    await press(away.serviceSwitch, true);
+    mock.timers.tick(60000);
+    assert.deepEqual(motion(away), [false, false, false]);
+    const activations = await run(away, 10 * MINUTE);
+    assert.ok(activations.every(a => a.length > 0));
+    await press(away.serviceSwitch, false);
+    await press(away.serviceTest, true);
+    mock.timers.tick(61000);
+    const after = await run(away, 10 * MINUTE);
+    assert.deepEqual(after.map(a => a.length), [0, 0, 0]);
+});
+
+test('the test switch can be left out', () => {
+    const away = create({ ...fast, sensors: rooms(), testSwitch: false }, '2026-01-10T12:00:00');
+    assert.equal(away.getServices().length, 4);
+});

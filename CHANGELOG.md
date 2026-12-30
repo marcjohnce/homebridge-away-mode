@@ -3,6 +3,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 1.8.0 (unreleased, fork)
+
+* Add a test switch that turns all sensors on for one minute, to try out automations. Set `testSwitch` to `false` to leave it out.
+
 ## 1.7.1 (unreleased, fork)
 
 * A period without a start and an end is ignored, so the sensor uses the global `activeTimes`. In 1.7.0 such a period made the sensor active all day.
