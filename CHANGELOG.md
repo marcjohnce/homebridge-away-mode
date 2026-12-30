@@ -3,6 +3,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## 1.7.0 (unreleased, fork)
+
+No configuration changes are needed.
+
+### Fixes
+
+* A sensor whose `activeTimesForSensor` is an empty list, which the config UI can save, now uses the global `activeTimes`. Before, such a sensor never turned on.
+* Times without a leading zero, such as `6:00`, are accepted. Before, they crashed Homebridge at startup.
+* A period with only a start or an end no longer crashes Homebridge ([#34](https://github.com/isalkind/homebridge-away-mode/issues/34)). A missing start means `00:00`, a missing end means `23:59`. A time that cannot be read is logged and only that period is ignored.
+* `maxActivations` works in every period, not only in the first, and is counted for each sensor instead of for all sensors together.
+* A sensor that was not allowed to turn on tries again after an off time. Before, it also waited for a full on time, so a sensor with a long on time could miss a whole period.
+* Turning away mode off shortly after a restart stops all sensors.
+* A failure to save or read the state is logged and no longer stops away mode.
+
+### Other Changes
+
+* Add automated tests (`npm test`).
+* Remove the `hh-mm-ss` dependency and limit `suncalc` to version 1.
+
 ## 1.6.7 (2025-06-30)
 
 * Checked, tested, and marked compatible for Homebridge v2.0. Updated `package.json`. No code/functionality changes.

@@ -35,7 +35,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 const storage = require('node-persist');
-const TimeFormat = require('hh-mm-ss');
 const SunCalc = require('suncalc');
 var padStart = require('string.prototype.padstart');
 
@@ -73,7 +72,8 @@ class AwayMode {
 
         this.startTime = config["startTime"] || "00:00"; // hh:mm|sunrise|sunset
         this.endTime = config["endTime"] || "23:59";     // hh:mm|sunrise|sunset
-        this.activeTimes = config["activeTimes"] || [{start:this.startTime, end:this.endTime}];
+        this.activeTimes = this.hasPeriods(config["activeTimes"]) ? config["activeTimes"] :
+            [{start:this.startTime, end:this.endTime}];
 
         // https://google-developers.appspot.com/maps/documentation/utils/geocoder/
         this.location = config["location"] || {lat:0, long:0};
@@ -85,6 +85,7 @@ class AwayMode {
         this.multiplier = 1000;
 
         this.isSwitchOn = false;
+        this.run = 0; // changes every time the switch is turned on or off
 
         // Create switch to turn on/off away mode
         this.serviceSwitch = new Service.Switch(this.name);
@@ -146,8 +147,11 @@ class AwayMode {
             this.sensorLog(sensor, "Timer On: " + sensor.minOnTime + "-" + sensor.maxOnTime +
 		"s, Off: " + sensor.minOffTime + "-" + sensor.maxOffTime + "s");
 
-            // populate active times if necessary
-            sensor.activeTimesForSensor = sensor.activeTimesForSensor || this.activeTimes;
+            // populate active times if necessary. The config UI saves an empty
+            // list when nothing was entered, so that counts as "not set".
+            // Each sensor gets its own copy because activations are counted in it.
+            let periods = this.hasPeriods(sensor.activeTimesForSensor) ? sensor.activeTimesForSensor : this.activeTimes;
+            sensor.activeTimesForSensor = periods.map(period => Object.assign({}, period));
             sensor.activeSeconds = new Array(sensor.activeTimesForSensor.length);
 
             // This call computes side-effects - activeSeconds
@@ -162,10 +166,15 @@ class AwayMode {
 
     async restore() {
         // initialize local storage
-        await storage.init({dir: Homebridge.user.persistPath(), forgiveParseErrors: true});
+        let active;
+        try {
+            await storage.init({dir: Homebridge.user.persistPath(), forgiveParseErrors: true});
 
-        // retrieve previous state - main switch
-        let active = await storage.getItem('active');
+            // retrieve previous state - main switch
+            active = await storage.getItem('active');
+        } catch (err) {
+            this.log.error("Could not read the saved state, starting with away mode off: " + err.message);
+        }
 
         // main switch previously on
         if (active === 'true') {
@@ -177,6 +186,24 @@ class AwayMode {
             }
             this.setOn(true, undefined);
         }
+    }
+
+    //
+    // Save a value. A failure is logged, but must never stop away mode.
+    //
+    async save(key, value) {
+        try {
+            await storage.setItem(key, value);
+        } catch (err) {
+            this.log.error("Could not save the state of '" + key + "': " + err.message);
+        }
+    }
+
+    //
+    // True if the given list contains at least one period.
+    //
+    hasPeriods(periods) {
+        return Array.isArray(periods) && periods.length > 0;
     }
 
     //
@@ -216,31 +243,31 @@ class AwayMode {
 
     //
     // Compute the seconds from midnight for the given
-    // time specification. Time is either 'hh:mm', 'sunrise', or 'sunset'.
-    // 'sc' contains sunrise/sunset info. 'offset' only applies to
-    // sunrise/sunset calculations.
+    // time specification. Time is either 'h:mm', 'hh:mm', 'sunrise', or
+    // 'sunset'. 'sc' contains sunrise/sunset info. 'offset' only applies to
+    // sunrise/sunset calculations. 'seconds' is undefined if there is no such
+    // time: it is not readable, or the sun does not rise or set today.
     //
     computeSecondsFromMidnight(sc, time, offset) {
-      let seconds = 0;
-      let dynamic = false;
+      const spec = String(time).trim().toLowerCase();
 
-      if (time === 'sunrise' || time === 'sunset') {
-          dynamic = true;
-          let t = 0; // base time - sunrise or sunset
-          let o = 0; // offset from t
-          if (time === 'sunrise') {
-              t = sc.sunrise;
-              o = offset.sunrise * 60; // to seconds
-          } else {
-              t = sc.sunset;
-              o = offset.sunset * 60; // to seconds
+      if (spec === 'sunrise' || spec === 'sunset') {
+          let t = sc[spec];
+          if (!t || isNaN(t.getTime())) {
+              return { seconds: undefined, dynamic: true };
           }
-          seconds = (t.getHours() * 3600) + (t.getMinutes() * 60) + t.getSeconds() + o;
-      } else {
-          seconds = TimeFormat.toS(time, 'hh:mm');
+          let o = (Number(offset[spec]) || 0) * 60; // to seconds
+          let seconds = (t.getHours() * 3600) + (t.getMinutes() * 60) + t.getSeconds() + o;
+          return { seconds: (seconds + 86400) % 86400, dynamic: true };
       }
 
-      return { seconds: seconds, dynamic: dynamic };
+      let match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(spec);
+      let seconds = match ? match[1] * 3600 + match[2] * 60 + (match[3] | 0) : undefined;
+      if (match && (match[2] > 59 || match[3] > 59 || seconds > 86400)) {
+          seconds = undefined;
+      }
+
+      return { seconds: seconds, dynamic: false };
     }
 
     //
@@ -254,13 +281,27 @@ class AwayMode {
         const sensor = this.sensors[id];
         let dynamic = false;
 
-        let times = SunCalc.getTimes(new Date(), this.location.lat, this.location.long);
+        // Use noon so that the result is always for the current local day
+        let noon = new Date();
+        noon.setHours(12, 0, 0, 0);
+        let times = SunCalc.getTimes(noon, this.location.lat, this.location.long);
 
         // Examine each of the defined ranges
         for (let i=0; i<sensor.activeTimesForSensor.length; i++) {
-            let startInfo = this.computeSecondsFromMidnight(times, sensor.activeTimesForSensor[i].start, sensor.offset);
-            let endInfo = this.computeSecondsFromMidnight(times, sensor.activeTimesForSensor[i].end, sensor.offset);
+            // A missing start or end means the start or end of the day
+            let start = sensor.activeTimesForSensor[i].start || "00:00";
+            let end = sensor.activeTimesForSensor[i].end || "23:59";
+            let startInfo = this.computeSecondsFromMidnight(times, start, sensor.offset);
+            let endInfo = this.computeSecondsFromMidnight(times, end, sensor.offset);
             dynamic = dynamic || startInfo.dynamic || endInfo.dynamic;
+
+            // Comparisons with undefined are false, so such a period is never active
+            if (startInfo.seconds === undefined || endInfo.seconds === undefined) {
+                sensor.activeSeconds[i] = {start: undefined, end: undefined};
+                this.log.warn(sensor.name + " (" + sensor.id + "): Active range " + i + " (" + start + " - " + end +
+                    ") is ignored: use hh:mm, sunrise or sunset. Sunrise and sunset may not occur every day at this location.");
+                continue;
+            }
 
             sensor.activeSeconds[i] = {start: startInfo.seconds, end: endInfo.seconds};
 
@@ -292,6 +333,18 @@ class AwayMode {
     }
 
     //
+    // Identify one occurrence of a period by its index and the day on which it
+    // started, so that activations are counted afresh every day.
+    //
+    periodKey(i, activeInterval, currentSeconds) {
+        let day = new Date();
+        if (activeInterval.start > activeInterval.end && currentSeconds < activeInterval.end) {
+            day.setDate(day.getDate() - 1); // started before midnight
+        }
+        return i + " " + day.toDateString();
+    }
+
+    //
     // Return a count of the number of sensors currently on.
     //
     countOfOnSensors() {
@@ -314,6 +367,7 @@ class AwayMode {
         let currentSeconds = this.currentSeconds();
 
         let turnOn = false;
+        let inPeriod = false;
 
         // Examine each of the defined ranges
         for (let i=0; i<sensor.activeSeconds.length && turnOn == false; i++) {
@@ -336,10 +390,14 @@ class AwayMode {
 
             // may turn on during this period, evaluate for maximum activiations
             if (turnOn) {
+                inPeriod = true;
+                sensor.activePeriod = i;
+
                 // active period has changed, start counting activations
-                if ((typeof sensor.activePeriod === 'undefined') || (sensor.activePeriod != i)) {
+                let key = this.periodKey(i, activeInterval, currentSeconds);
+                if (sensor.activePeriodKey !== key) {
                     sensor.activeTimesForSensor[i].activationCount = 0;
-                    sensor.activePeriod = i;
+                    sensor.activePeriodKey = key;
                 }
 
                 // same active period, check for maximum activations (if specified),
@@ -358,9 +416,12 @@ class AwayMode {
                     turnOn = false;
                     break;
                 }
-            } else {
-                delete sensor.activePeriod;
             }
+        }
+
+        if (!inPeriod) {
+            delete sensor.activePeriod;
+            delete sensor.activePeriodKey;
         }
 
         return turnOn;
@@ -385,9 +446,14 @@ class AwayMode {
                 this.sensorLogDebug(sensor, "Turning motion on");
                 this.setSensorOn(id, true);
                 sensor.activeTimesForSensor[sensor.activePeriod].activationCount++;
+                this.startOffTimer(id);
             }
 
-            this.startOffTimer(id);
+            // Not allowed right now. Try again after another off time, instead of
+            // also waiting for an on time, which can be longer than the period.
+            else {
+                this.startOnTimer(id);
+            }
         }.bind(this), time*this.multiplier);
     }
 
@@ -478,10 +544,21 @@ class AwayMode {
 
         // restore flag set for this sensor - check it - start up only
         if (this.sensors[id].restore) {
-            let isOn = await storage.getItem(sensor.name);
-
             // we only do this once
             delete sensor.restore;
+
+            let run = this.run;
+            let isOn;
+            try {
+                isOn = await storage.getItem(sensor.name);
+            } catch (err) {
+                this.log.error("Could not read the saved state of '" + sensor.name + "': " + err.message);
+            }
+
+            // the switch was used while we were reading
+            if (run !== this.run) {
+                return;
+            }
 
             // On when we quit and still can be on
             if (isOn === 'true' && this.sensorOnTime(sensor)) {
@@ -507,7 +584,7 @@ class AwayMode {
                 this.setSensorOn(id, true);
 
                 // then turn it off after delay and start on timer
-                setTimeout(function(idx, on) {
+                this.serviceStates[id].timeout = setTimeout(function(idx, on) {
                     this.setSensorOn(idx, on);
                     this.startOnTimer(idx);
                 }.bind(this), 15000, id, false);
@@ -551,9 +628,8 @@ class AwayMode {
         }
 
         // Reset the active period
-        if (typeof sensor.activePeriod !== 'undefined') {
-            delete sensor.activePeriod;
-        }
+        delete sensor.activePeriod;
+        delete sensor.activePeriodKey;
     }
 
     //
@@ -562,7 +638,7 @@ class AwayMode {
     async setSensorOn(id, on) {
         this.serviceMotions[id].updateCharacteristic(Characteristic.MotionDetected, on);
         this.serviceStates[id].motionDetected = on;
-        await storage.setItem(this.sensors[id].name, on ? 'true' : 'false');
+        await this.save(this.sensors[id].name, on ? 'true' : 'false');
     }
 
     //
@@ -570,15 +646,13 @@ class AwayMode {
     //
     async setOn(on, callback) {
 
-        // Store the new state
-        await storage.setItem('active', on ? 'true' : 'false');
-
         // Turn away mode on, currently off
         if (on && !this.isSwitchOn) {
             this.log("Switch turned on");
 
             //Turn on the switch
             this.isSwitchOn = true;
+            this.run++;
 
             // Turn on the sensors
             for (let x = 0; x < this.sensors.length; x++) {
@@ -592,6 +666,7 @@ class AwayMode {
 
             // Turn off the switch
             this.isSwitchOn = false;
+            this.run++;
 
             // Turn off the sensors
             for (let x = 0; x < this.sensors.length; x++) {
@@ -599,7 +674,11 @@ class AwayMode {
             }
         }
 
+        // Answer HomeKit first, saving must not delay or break the switch
         callback && callback();
+
+        // Store the new state
+        await this.save('active', on ? 'true' : 'false');
     }
 
     //
