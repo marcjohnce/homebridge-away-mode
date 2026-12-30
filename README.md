@@ -30,6 +30,15 @@ This fork is not on npm, where `homebridge-away-mode` is the original version. T
 
 ```
 npm install https://github.com/marcjohnce/homebridge-away-mode/archive/refs/heads/master.tar.gz
+```
+
+# Configuration
+
+It is highly recommended to use the [homebridge-config-ui-x](https://www.npmjs.com/package/homebridge-config-ui-x) plugin for ease of configuration. The `homebridge-away-mode` plugin's behavior is driven almost entirely by the values you specify in the configuration. Depending on how many sensors you configure and how complex you make each sensor's behavior, the configuration can become quite extensive.
+
+### Simple configuration example
+config.json:
+
 ```json
 "accessories": [
     {
