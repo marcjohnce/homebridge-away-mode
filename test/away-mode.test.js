@@ -95,6 +95,18 @@ test('an empty activeTimesForSensor list falls back to the global activeTimes', 
     assert.ok(a.every(d => d.getHours() >= 18 && d.getHours() < 20));
 });
 
+test('a period without a start and an end falls back to the global activeTimes', async () => {
+    const away = await start({
+        ...fast,
+        sensors: [{ name: 'A', activeTimesForSensor: [{}] }, { name: 'B', activeTimesForSensor: [{ absolute: true }] }],
+        activeTimes: [{}, { start: '18:00', end: '20:00' }]
+    }, '2026-01-10T05:00:00');
+    for (const times of await run(away, 16 * HOUR)) {
+        assert.ok(times.length > 0);
+        assert.ok(times.every(d => d.getHours() >= 18));
+    }
+});
+
 test('an empty global activeTimes list means always active', async () => {
     const away = await start({ ...fast, sensors: [{ name: 'A' }], activeTimes: [] }, '2026-01-10T12:00:00');
     const [a] = await run(away, HOUR);

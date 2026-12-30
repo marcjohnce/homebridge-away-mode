@@ -3,6 +3,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 1.7.1 (unreleased, fork)
+
+* A period without a start and an end is ignored, so the sensor uses the global `activeTimes`. In 1.7.0 such a period made the sensor active all day.
+
 ## 1.7.0 (unreleased, fork)
 
 No configuration changes are needed.

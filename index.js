@@ -151,7 +151,7 @@ class AwayMode {
             // list when nothing was entered, so that counts as "not set".
             // Each sensor gets its own copy because activations are counted in it.
             let periods = this.hasPeriods(sensor.activeTimesForSensor) ? sensor.activeTimesForSensor : this.activeTimes;
-            sensor.activeTimesForSensor = periods.map(period => Object.assign({}, period));
+            sensor.activeTimesForSensor = periods.filter(this.isPeriod).map(period => Object.assign({}, period));
             sensor.activeSeconds = new Array(sensor.activeTimesForSensor.length);
 
             // This call computes side-effects - activeSeconds
@@ -200,10 +200,15 @@ class AwayMode {
     }
 
     //
-    // True if the given list contains at least one period.
+    // True if the given list contains at least one period. The config UI can
+    // save a period without a start and an end, which does not count.
     //
     hasPeriods(periods) {
-        return Array.isArray(periods) && periods.length > 0;
+        return Array.isArray(periods) && periods.some(this.isPeriod);
+    }
+
+    isPeriod(period) {
+        return Boolean(period && (period.start || period.end));
     }
 
     //
