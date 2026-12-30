@@ -180,6 +180,18 @@ The test ignores the active times, `maxActivations` and `maxOnSensors`, and work
 
 Set `testSwitch` to `false` if you do not want the switch.
 
+# Alexa
+
+[homebridge-alexa](https://github.com/NorthernMan54/homebridge-alexa) needs its `routines` option to use the sensors in Alexa routines. It passes on one sensor change every 10 seconds, so in test mode the lights turn on one after the other.
+
+If its log says `Dropped event message, message rate too high`, too many changes were waiting and it dropped them all, including the ones from this plugin. It starts again only after 150 seconds without any sensor change, so a single sensor that keeps changing can block all routines. To find it, run this in the Homebridge folder:
+
+```
+node node_modules/homebridge-away-mode/tools/find-busy-sensors.js
+```
+
+Then exclude it in the settings of homebridge-alexa: set "Device List" to deny and add the name of the sensor.
+
 # Logging
 
 Use the `-D` option on Homebridge to enable verbose logging for this plugin.
