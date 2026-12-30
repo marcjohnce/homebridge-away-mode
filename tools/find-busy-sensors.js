@@ -110,13 +110,22 @@ async function listen(bridge, counts, found, controlled) {
     });
     const socket = net.connect(bridge.port, '127.0.0.1');
     socket.on('error', err => console.log(`${bridge.name}: ${err.message}`));
+    socket.on('close', () => console.log(`${bridge.name}: connection lost, changes after this are missing`));
     socket.write(`PUT /characteristics HTTP/1.1\r\nHost: 127.0.0.1\r\nauthorization: ${bridge.pin}\r\n` +
         `Content-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
 
     let text = '';
     socket.setEncoding('utf8');
+    let answered = false;
     socket.on('data', data => {
         text += data;
+        if (!answered) {
+            const answer = /HTTP\/1\.1 (\d+)/.exec(text);
+            if (answer) {
+                answered = true;
+                if (answer[1] !== '204') console.log(`${bridge.name}: not every sensor could be followed (status ${answer[1]})`);
+            }
+        }
         const event = /\{"aid":(\d+),"iid":(\d+),"value":[^{}]*\}/g;
         let match, end = 0;
         while ((match = event.exec(text))) {
