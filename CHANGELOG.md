@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 ## 1.8.1 (unreleased, fork)
 
 * Sensor changes are reported at least half a second apart. When several sensors changed at once, for example in a test or when away mode was turned off, some clients (older versions of the Homebridge UI, for example) only noticed the first one.
-* Add `tools/find-busy-sensors.js`, which lists the sensors that report changes most often. See "Alexa" in the README.
+* Add `tools/find-busy-sensors.js`, which lists the sensors that report changes most often and prints an entry that excludes all other sensors from homebridge-alexa. See "Alexa" in the README.
 
 ## 1.8.0 (unreleased, fork)
 

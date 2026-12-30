@@ -190,7 +190,9 @@ If its log says `Dropped event message, message rate too high`, too many changes
 node node_modules/homebridge-away-mode/tools/find-busy-sensors.js
 ```
 
-Then exclude it in the settings of homebridge-alexa: set "Device List" to deny and add the name of the sensor.
+Then exclude it in the settings of homebridge-alexa: set "Device List" to "Ignore devices" and add the name of the sensor.
+
+In a home with many sensors, ordinary use can be enough to block it. The last line of the output is a single entry for the same list that excludes every motion, occupancy and contact sensor except the ones from this plugin. The excluded sensors disappear from Alexa, so routines that use them stop working. To keep some of them, run the tool with `--keep "Front Door,Hallway"`.
 
 # Logging
 
